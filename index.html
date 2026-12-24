@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -13,20 +13,170 @@
       background: #000000;
       user-select: none;
       touch-action: manipulation;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     canvas {
       display: block;
       width: 100vw;
       height: 100dvh;
     }
+
+    .warp-flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 12;
+      background: radial-gradient(circle at var(--wx, 50%) var(--wy, 22%), rgba(240, 252, 255, 0.94) 0%, rgba(82, 182, 255, 0.38) 32%, rgba(0, 0, 0, 0) 70%);
+      transition: opacity 0.42s ease;
+    }
+    .warp-flash.active { opacity: 1; }
+
+    .star-hint {
+      position: fixed;
+      left: 50%;
+      bottom: max(22px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      color: rgba(220, 244, 255, 0.85);
+      font-size: 13px;
+      letter-spacing: 0.14em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      text-shadow: 0 0 14px rgba(86, 186, 255, 0.6);
+      z-index: 10;
+      white-space: nowrap;
+    }
+    .star-hint.visible { opacity: 1; }
+
+    .photo-bar {
+      position: fixed;
+      top: max(16px, env(safe-area-inset-top));
+      left: max(16px, env(safe-area-inset-left));
+      right: max(16px, env(safe-area-inset-right));
+      z-index: 15;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+    .photo-bar.visible { display: flex; }
+    .photo-chip {
+      pointer-events: auto;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(160, 224, 255, 0.35);
+      background: rgba(8, 20, 40, 0.72);
+      color: #e8f6ff;
+      font-size: 12px;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+    }
+    .photo-status {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      color: #ffe8a8;
+      background: rgba(45, 25, 8, 0.78);
+      border: 1px solid rgba(255, 204, 102, 0.45);
+      display: none;
+    }
+    .photo-status.visible { display: block; }
+
+    .photo-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(2, 8, 18, 0.85);
+      backdrop-filter: blur(10px);
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.32s ease, visibility 0.32s ease;
+    }
+    .photo-modal.open {
+      opacity: 1;
+      visibility: visible;
+    }
+    .photo-frame {
+      position: relative;
+      max-width: min(86vw, 400px);
+      width: 100%;
+      padding: 14px 14px 20px;
+      border-radius: 16px;
+      background: rgba(242, 249, 255, 0.96);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65), 0 0 36px rgba(105, 198, 255, 0.35);
+      transform: scale(0.94);
+      transition: transform 0.32s ease;
+    }
+    .photo-modal.open .photo-frame { transform: scale(1); }
+    .photo-frame img {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: 8px;
+      background: #0c192c;
+    }
+    .photo-caption {
+      margin-top: 12px;
+      text-align: center;
+      color: #16283e;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+    }
+    .photo-close {
+      position: absolute;
+      top: -14px;
+      right: -14px;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1px solid rgba(170, 224, 255, 0.45);
+      background: rgba(10, 22, 42, 0.92);
+      color: #eef8ff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <canvas id="scene"></canvas>
+  <div id="warpFlash" class="warp-flash"></div>
+  <div id="starHint" class="star-hint">✦ Tap the glowing star for your surprise</div>
+
+  <div id="photoBar" class="photo-bar">
+    <button id="backTreeBtn" class="photo-chip" type="button">← Back to Tree</button>
+    <div id="photoStatus" class="photo-status"></div>
+  </div>
+
+  <div id="photoModal" class="photo-modal" aria-hidden="true">
+    <div class="photo-frame">
+      <button id="photoClose" class="photo-close" type="button" aria-label="Close">×</button>
+      <img id="photoPreviewImg" src="" alt="Memory photo" />
+      <div id="photoCaption" class="photo-caption"></div>
+    </div>
+  </div>
 
   <script>
     const canvas = document.getElementById("scene");
     const ctx = canvas.getContext("2d");
+    const warpFlash = document.getElementById("warpFlash");
+    const starHint = document.getElementById("starHint");
+    const photoBar = document.getElementById("photoBar");
+    const backTreeBtn = document.getElementById("backTreeBtn");
+    const photoStatus = document.getElementById("photoStatus");
+    const photoModal = document.getElementById("photoModal");
+    const photoClose = document.getElementById("photoClose");
+    const photoPreviewImg = document.getElementById("photoPreviewImg");
+    const photoCaption = document.getElementById("photoCaption");
 
     const LANDSCAPE_W = 1280;
     const LANDSCAPE_H = 720;
@@ -39,6 +189,9 @@
     let isPortrait = false;
     let baseW = LANDSCAPE_W;
     let baseH = LANDSCAPE_H;
+    let viewScale = 1;
+    let viewOffsetX = 0;
+    let viewOffsetY = 0;
 
     function makeGlowSprite(radius, coreRgb, edgeRgb, peakAlpha = 0.85) {
       const size = radius * 2;
@@ -74,6 +227,170 @@
       ctx.globalAlpha = clamp01(alpha);
       ctx.drawImage(sprite, sx - sizePx * 0.5, sy - sizePx * 0.5, sizePx, sizePx);
     }
+
+    function makePlaceholderPhoto(index) {
+      const c = document.createElement("canvas");
+      c.width = 480;
+      c.height = 360;
+      const g = c.getContext("2d");
+      const grad = g.createLinearGradient(0, 0, 480, 360);
+      grad.addColorStop(0, "#0c2548");
+      grad.addColorStop(1, "#256db8");
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 480, 360);
+      g.strokeStyle = "rgba(185, 232, 255, 0.45)";
+      g.lineWidth = 2;
+      g.strokeRect(20, 20, 440, 320);
+      g.fillStyle = "#f2faff";
+      g.font = '600 32px "Segoe UI", sans-serif';
+      g.textAlign = "center";
+      g.fillText(`PHOTO ${String(index).padStart(2, "0")}`, 240, 174);
+      g.fillStyle = "rgba(195, 232, 255, 0.85)";
+      g.font = '400 17px "Segoe UI", sans-serif';
+      g.fillText(`big family/${index}.jpeg`, 240, 214);
+      return c.toDataURL("image/png");
+    }
+
+    let loadedRealPhotos = 0;
+    const photoNodes = Array.from({ length: 10 }, (_, idx) => {
+      const n = idx + 1;
+      const fallbackSrc = makePlaceholderPhoto(n);
+      const candidates = [
+        `./big family/${n}.jpeg`,
+        `./big family/${n}.jpg`,
+        `./big family/${n}.png`,
+        `./big family/${n}.webp`,
+        `./big family/png ${n}.jpeg`,
+        `./big family/png${n}.jpeg`,
+        `./big family/png ${n}.jpg`,
+        `./big family/png${n}.jpg`,
+        `./big family/png ${n}.png`,
+        `./big family/png${n}.png`
+      ].map((p) => encodeURI(p));
+
+      const img = new Image();
+      let extIdx = 0;
+      let resolvedSrc = fallbackSrc;
+      let counted = false;
+
+      img.onload = () => {
+        if (!counted) {
+          counted = true;
+          resolvedSrc = candidates[extIdx];
+          loadedRealPhotos += 1;
+          updatePhotoStatus();
+        }
+      };
+      img.onerror = () => {
+        extIdx += 1;
+        if (extIdx < candidates.length) {
+          img.src = candidates[extIdx];
+        } else {
+          img.src = fallbackSrc;
+          updatePhotoStatus();
+        }
+      };
+      img.src = candidates[0];
+
+      const ratio = idx / 9;
+      const t = 0.18 + ratio * 0.68;
+      return {
+        caption: `Memory ${String(n).padStart(2, "0")}`,
+        fallbackSrc,
+        getSrc: () => resolvedSrc,
+        img,
+        t,
+        h: 1 - t,
+        angle: idx * 2.39996 + 0.35,
+        tilt: (idx % 2 === 0 ? -1 : 1) * (0.05 + (idx % 3) * 0.025),
+        phase: idx * 0.9,
+        screenBox: null
+      };
+    });
+
+    let inPhotoTree = false;
+    let photoRevealStart = 0;
+    let transitioning = false;
+    let lastStarScreen = { x: 0, y: 0, settled: false };
+
+    function updatePhotoStatus() {
+      if (!inPhotoTree) {
+        photoStatus.classList.remove("visible");
+        return;
+      }
+      if (loadedRealPhotos === 0) {
+        photoStatus.textContent = "Photos 1-10 not found in big family/ (placeholders)";
+        photoStatus.classList.add("visible");
+      } else if (loadedRealPhotos < photoNodes.length) {
+        photoStatus.textContent = `Loaded ${loadedRealPhotos}/10 photos`;
+        photoStatus.classList.add("visible");
+      } else {
+        photoStatus.classList.remove("visible");
+      }
+    }
+
+    function openPhotoModal(node) {
+      photoPreviewImg.src = node.getSrc();
+      photoCaption.textContent = node.caption;
+      photoModal.classList.add("open");
+      photoModal.setAttribute("aria-hidden", "false");
+    }
+
+    function closePhotoModal() {
+      photoModal.classList.remove("open");
+      photoModal.setAttribute("aria-hidden", "true");
+    }
+
+    photoClose.addEventListener("click", closePhotoModal);
+    photoModal.addEventListener("click", (e) => {
+      if (e.target === photoModal) closePhotoModal();
+    });
+
+    function enterPhotoTree(clientX, clientY) {
+      if (transitioning || inPhotoTree) return;
+      transitioning = true;
+      const rect = canvas.getBoundingClientRect();
+      const wx = clientX != null ? ((clientX - rect.left) / rect.width) * 100 : 50;
+      const wy = clientY != null ? ((clientY - rect.top) / rect.height) * 100 : 22;
+      warpFlash.style.setProperty("--wx", `${wx.toFixed(1)}%`);
+      warpFlash.style.setProperty("--wy", `${wy.toFixed(1)}%`);
+      warpFlash.classList.add("active");
+      starHint.classList.remove("visible");
+
+      setTimeout(() => {
+        inPhotoTree = true;
+        photoRevealStart = performance.now();
+        photoBar.classList.add("visible");
+        updatePhotoStatus();
+        warpFlash.classList.remove("active");
+        transitioning = false;
+      }, 320);
+    }
+
+    function backToMainTree() {
+      if (transitioning || !inPhotoTree) return;
+      transitioning = true;
+      photoBar.classList.remove("visible");
+      photoStatus.classList.remove("visible");
+      warpFlash.classList.add("active");
+      setTimeout(() => {
+        inPhotoTree = false;
+        for (const node of photoNodes) node.screenBox = null;
+        warpFlash.classList.remove("active");
+        transitioning = false;
+      }, 280);
+    }
+
+    backTreeBtn.addEventListener("click", backToMainTree);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (photoModal.classList.contains("open")) closePhotoModal();
+        else if (inPhotoTree) backToMainTree();
+      } else if (e.key === "Enter" && !inPhotoTree && lastStarScreen.settled) {
+        enterPhotoTree();
+      }
+    });
 
     function buildBackground(w, h, portrait) {
       const bg = document.createElement("canvas");
@@ -138,9 +455,7 @@
             const r = Math.random();
             const sprite = r < 0.48 ? S_ICE : r < 0.78 ? S_CYAN : r < 0.95 ? S_BLUE : S_WHITE;
             pts.push({
-              x: nx,
-              y: ny,
-              sprite,
+              x: nx, y: ny, sprite,
               size: r > 0.94 ? 6.2 : 4.5 + Math.random() * 1.3,
               phase: Math.random() * Math.PI * 2,
               reveal: clamp01(x / off.width)
@@ -163,13 +478,7 @@
         const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * spread;
         const r = Math.random();
         const sprite = r < 0.55 ? S_ICE : r < 0.85 ? S_CYAN : S_WHITE;
-        pts.push({
-          x: hx * 1.55,
-          y: -hy * 1.55,
-          sprite,
-          size: r > 0.85 ? 6.6 : 4.9,
-          phase: Math.random() * Math.PI * 2
-        });
+        pts.push({ x: hx * 1.55, y: -hy * 1.55, sprite, size: r > 0.85 ? 6.6 : 4.9, phase: Math.random() * Math.PI * 2 });
       }
       for (let i = 0; i < 260; i++) {
         const u = Math.random() * Math.PI * 2;
@@ -178,13 +487,7 @@
         const hy = (13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u)) * rad;
         const r = Math.random();
         const sprite = r < 0.62 ? S_BLUE : r < 0.90 ? S_CYAN : S_ICE;
-        pts.push({
-          x: hx * 1.55,
-          y: -hy * 1.55,
-          sprite,
-          size: 4.2 + Math.random() * 1.4,
-          phase: Math.random() * Math.PI * 2
-        });
+        pts.push({ x: hx * 1.55, y: -hy * 1.55, sprite, size: 4.2 + Math.random() * 1.4, phase: Math.random() * Math.PI * 2 });
       }
       return pts;
     })();
@@ -417,11 +720,9 @@
       if (heartAlpha <= 0.01) return;
 
       const beat = 0.95 + 0.07 * Math.sin(time * 4.2);
-
       const topY = isPortrait ? baseH * 0.135 : baseH * 0.155;
       const heartX = isPortrait ? baseW * 0.23 : baseW * 0.175;
       const heartScale = isPortrait ? 2.85 : 1.88;
-
       const textX = isPortrait ? baseW * 0.70 : baseW * 0.64;
       const textScale = isPortrait ? 1.98 : 1.54;
       const greetingParticles = isPortrait ? greetingParticlesStacked : greetingParticlesSingle;
@@ -447,19 +748,82 @@
           drawScaledSprite(p.sprite, px, py, p.size * textScale, lit * tw * 0.94);
         }
       }
-
       ctx.restore();
     }
 
+    function drawTreePhotos(now, time, cx, baseY, treeH, maxR) {
+      if (!inPhotoTree) {
+        for (const node of photoNodes) node.screenBox = null;
+        return;
+      }
+
+      const elapsed = Math.max(0, (now - photoRevealStart) * 0.001);
+      const projected = photoNodes.map((node, idx) => {
+        const ang = node.angle + time * 0.16;
+        const r = node.t * maxR * 0.95;
+        const pos = project3D(Math.cos(ang) * r, node.h * treeH, Math.sin(ang) * r, cx, baseY);
+        return { node, idx, z: Math.sin(ang) * r, pos };
+      });
+      projected.sort((a, b) => a.z - b.z);
+
+      for (const { node, idx, z, pos } of projected) {
+        const appear = clamp01((elapsed - (0.18 + idx * 0.16)) / 0.55);
+        if (appear <= 0.01) { node.screenBox = null; continue; }
+
+        const depthAlpha = clamp01(0.58 + ((z + maxR) / (maxR * 2)) * 0.42);
+        const cardW = (isPortrait ? 58 : 50) * pos.scale;
+        const cardH = cardW * 0.86;
+        const sway = node.tilt + Math.sin(time * 2.1 + node.phase) * 0.045;
+
+        ctx.save();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = appear * depthAlpha;
+        ctx.translate(pos.sx, pos.sy);
+
+        ctx.strokeStyle = "rgba(180, 232, 255, 0.72)";
+        ctx.lineWidth = Math.max(1, 1.2 * pos.scale);
+        ctx.beginPath();
+        ctx.moveTo(0, -cardH * 0.5 - 10 * pos.scale);
+        ctx.lineTo(0, -cardH * 0.5);
+        ctx.stroke();
+
+        ctx.rotate(sway);
+        ctx.shadowColor = "rgba(96, 196, 255, 0.55)";
+        ctx.shadowBlur = 12 * pos.scale;
+        ctx.fillStyle = "rgba(242, 249, 255, 0.95)";
+        const pad = 3.2 * pos.scale;
+        const bottomPad = 9 * pos.scale;
+        const x0 = -cardW * 0.5;
+        const y0 = -cardH * 0.5;
+        ctx.beginPath();
+        ctx.roundRect(x0, y0, cardW, cardH, 3.5 * pos.scale);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        if (node.img.complete && node.img.naturalWidth > 0) {
+          ctx.drawImage(node.img, x0 + pad, y0 + pad, cardW - pad * 2, cardH - pad - bottomPad);
+        }
+        ctx.restore();
+
+        node.screenBox = {
+          x: (viewOffsetX + pos.sx * viewScale) / dpr,
+          y: (viewOffsetY + pos.sy * viewScale) / dpr,
+          halfW: (cardW * 0.58 * viewScale) / dpr,
+          halfH: (cardH * 0.58 * viewScale) / dpr,
+          z
+        };
+      }
+    }
+
     function drawHexStar(pose, time) {
-      const pulse = 0.88 + 0.18 * Math.sin(time * 4.2);
+      const pulse = 0.85 + 0.24 * Math.sin(time * 5.2);
       const s = pose.climbing ? 0.55 : clamp01(pose.settle);
-      const rayLen = (pose.climbing ? 28 : 66 + 16 * pulse) * (0.55 + 0.45 * s);
+      const rayLen = (pose.climbing ? 28 : 68 + 18 * pulse) * (0.55 + 0.45 * s);
       ctx.save();
       ctx.globalCompositeOperation = "lighter";
 
-      drawScaledSprite(S_ICE, pose.sx, pose.sy, pose.climbing ? 44 : 112 * pulse, pose.climbing ? 0.55 : 0.78);
-      drawScaledSprite(S_WHITE, pose.sx, pose.sy, pose.climbing ? 36 : 86 * pulse, pose.climbing ? 0.72 : 0.96);
+      drawScaledSprite(S_ICE, pose.sx, pose.sy, pose.climbing ? 44 : 118 * pulse, pose.climbing ? 0.55 : 0.84);
+      drawScaledSprite(S_WHITE, pose.sx, pose.sy, pose.climbing ? 36 : 90 * pulse, pose.climbing ? 0.72 : 0.98);
 
       for (let i = 0; i < 3; i++) {
         ctx.save();
@@ -467,27 +831,68 @@
         ctx.rotate(time * 0.06 + (i * Math.PI) / 3);
         const g = ctx.createLinearGradient(-rayLen, 0, rayLen, 0);
         g.addColorStop(0, "rgba(135,216,255,0)");
-        g.addColorStop(0.25, `rgba(175,235,255,${pose.climbing ? 0.35 : 0.58 * s})`);
+        g.addColorStop(0.25, `rgba(175,235,255,${pose.climbing ? 0.35 : 0.62 * s})`);
         g.addColorStop(0.5, `rgba(250,253,255,${pose.climbing ? 0.75 : 1.0 * s})`);
-        g.addColorStop(0.75, `rgba(175,235,255,${pose.climbing ? 0.35 : 0.58 * s})`);
+        g.addColorStop(0.75, `rgba(175,235,255,${pose.climbing ? 0.35 : 0.62 * s})`);
         g.addColorStop(1, "rgba(135,216,255,0)");
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.ellipse(0, 0, rayLen, pose.climbing ? 1.8 : 2.4, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, rayLen, pose.climbing ? 1.8 : 2.5, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
+      if (!pose.climbing && s > 0.35 && !inPhotoTree) {
+        const ringR = 16 + ((time * 22) % 30);
+        const ringAlpha = (1 - (ringR - 16) / 30) * 0.58 * s;
+        ctx.strokeStyle = `rgba(180, 236, 255, ${ringAlpha})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pose.sx, pose.sy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
       ctx.fillStyle = `rgba(255, 255, 255, ${pose.climbing ? 0.85 : 1.0})`;
       ctx.beginPath();
-      ctx.arc(pose.sx, pose.sy, (pose.climbing ? 3.6 : 5.4) * pulse, 0, Math.PI * 2);
+      ctx.arc(pose.sx, pose.sy, (pose.climbing ? 3.6 : 5.6) * pulse, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
+
+      lastStarScreen = {
+        x: (viewOffsetX + pose.sx * viewScale) / dpr,
+        y: (viewOffsetY + pose.sy * viewScale) / dpr,
+        settled: !pose.climbing && s > 0.35
+      };
     }
 
     let lastNow = performance.now();
     let startNow = lastNow;
-    canvas.addEventListener("pointerdown", () => { startNow = performance.now(); });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (transitioning || photoModal.classList.contains("open")) return;
+
+      if (inPhotoTree) {
+        let hit = null;
+        let bestZ = -Infinity;
+        for (const node of photoNodes) {
+          const b = node.screenBox;
+          if (!b) continue;
+          if (Math.abs(e.clientX - b.x) <= b.halfW && Math.abs(e.clientY - b.y) <= b.halfH && b.z > bestZ) {
+            bestZ = b.z;
+            hit = node;
+          }
+        }
+        if (hit) { openPhotoModal(hit); return; }
+      } else if (lastStarScreen.settled) {
+        const dist = Math.hypot(e.clientX - lastStarScreen.x, e.clientY - lastStarScreen.y);
+        if (dist < 105) {
+          enterPhotoTree(e.clientX, e.clientY);
+          return;
+        }
+      }
+
+      startNow = performance.now();
+    });
 
     function render(now) {
       const dt = Math.min(0.05, (now - lastNow) * 0.001);
@@ -498,8 +903,10 @@
       ctx.fillStyle = "#000000";
       ctx.fillRect(0, 0, viewW, viewH);
 
-      const scale = Math.min(viewW / baseW, viewH / baseH);
-      ctx.setTransform(scale, 0, 0, scale, (viewW - baseW * scale) * 0.5, (viewH - baseH * scale) * 0.5);
+      viewScale = Math.min(viewW / baseW, viewH / baseH);
+      viewOffsetX = (viewW - baseW * viewScale) * 0.5;
+      viewOffsetY = (viewH - baseH * viewScale) * 0.5;
+      ctx.setTransform(viewScale, 0, 0, viewScale, viewOffsetX, viewOffsetY);
 
       ctx.globalCompositeOperation = "source-over";
       if (bgCanvas) ctx.drawImage(bgCanvas, 0, 0);
@@ -577,9 +984,12 @@
 
       ctx.restore();
 
+      drawTreePhotos(now, time, cx, baseY, treeH, maxR);
       drawSnow(time, dt);
       drawHexStar(pose, time);
       drawTopHeartAndParticleGreeting(pose, time);
+
+      starHint.classList.toggle("visible", !inPhotoTree && !transitioning && lastStarScreen.settled);
 
       requestAnimationFrame(render);
     }
